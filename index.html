@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TradeDesk – paper trading with an AI assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e9eef3;--panel:#fff;--ink:#12233a;--mute:#6b7a8d;--line:#d5dde6;--up:#0a8f7a;--down:#d6335f;--acc:#2446d6;--accink:#fff}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1824;--panel:#172334;--ink:#e6edf5;--mute:#8b9bb0;--line:#26364b;--up:#35d0b4;--down:#ff6b8f;--acc:#6f8cff;--accink:#0f1824}}
+*{box-sizing:border-box}html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 "Schibsted Grotesk",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:baseline;padding:16px 24px;background:var(--ink);color:var(--bg)}
+header h1{margin:0;font-size:22px;font-weight:800;letter-spacing:-.02em}
+header .s{display:flex;flex-direction:column}header .s small{opacity:.65;font-size:12px}header .s b{font-size:18px}
+header .sp{flex:1}
+main{display:grid;grid-template-columns:260px 1fr 340px;gap:16px;padding:16px 24px;max-width:1500px;margin:auto}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.card h2{margin:0;padding:12px 16px;font-size:14px;font-weight:700;border-bottom:1px solid var(--line)}
+.row{display:flex;justify-content:space-between;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);cursor:pointer}
+.row:last-child{border:0}.row:hover,.row.on{background:color-mix(in srgb,var(--acc) 10%,transparent)}
+.row .n small{display:block;color:var(--mute);font-size:12px}.row .p{text-align:right}
+.up{color:var(--up)}.down{color:var(--down)}
+.mid{display:flex;flex-direction:column;gap:16px;min-width:0}
+.top{display:flex;justify-content:space-between;align-items:baseline;padding:14px 16px 0}
+.top b{font-size:26px;font-weight:800;letter-spacing:-.02em}
+canvas{width:100%;height:280px;display:block}
+.ticket{display:flex;flex-wrap:wrap;gap:10px;align-items:end;padding:14px 16px}
+.ticket label{display:flex;flex-direction:column;font-size:12px;color:var(--mute);gap:4px}
+input,button{font:inherit}
+input[type=number],#msg{padding:9px 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink)}
+input[type=number]{width:110px}
+button{cursor:pointer;border:0;border-radius:7px;padding:10px 18px;font-weight:700}
+button:focus-visible,input:focus-visible,.row:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.buy{background:var(--up);color:#fff}.sell{background:var(--down);color:#fff}
+.est{margin-left:auto;color:var(--mute);font-size:13px}
+table{width:100%;border-collapse:collapse}th,td{padding:9px 16px;text-align:right;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}th{font-size:12px;color:var(--mute);font-weight:500}
+.empty{padding:20px 16px;color:var(--mute)}
+.chat{display:flex;flex-direction:column;height:calc(100vh - 110px);min-height:420px;position:sticky;top:16px}
+#log{flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.m{max-width:92%;padding:9px 12px;border-radius:10px;white-space:pre-wrap;line-height:1.4}
+.m.u{align-self:flex-end;background:var(--acc);color:var(--accink)}.m.a{background:var(--bg)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;padding:0 16px 8px}
+.chips button{background:var(--bg);color:var(--ink);font-weight:500;font-size:12px;padding:6px 10px;border:1px solid var(--line)}
+.send{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line)}
+#msg{flex:1}.send button{background:var(--acc);color:var(--accink)}
+.note{padding:8px 16px 14px;color:var(--mute);font-size:12px}
+@media(max-width:1100px){main{grid-template-columns:1fr}.chat{position:static;height:520px}}
+@media(prefers-reduced-motion:no-preference){.flash{animation:f .4s}@keyframes f{from{background:color-mix(in srgb,var(--acc) 25%,transparent)}}}
+</style>
+</head>
+<body>
+<header>
+  <h1>TradeDesk</h1>
+  <div class="s"><small>Equity</small><b id="eq"></b></div>
+  <div class="s"><small>Cash</small><b id="cash"></b></div>
+  <div class="s"><small>Total P&amp;L</small><b id="pl"></b></div>
+  <span class="sp"></span>
+  <button id="reset" style="background:transparent;color:inherit;border:1px solid currentColor;padding:7px 12px">Reset account</button>
+</header>
+<main>
+  <section class="card"><h2>Watchlist</h2><div id="wl"></div></section>
+  <div class="mid">
+    <section class="card">
+      <div class="top"><div><b id="sym"></b> <span id="px" style="font-size:20px"></span></div><span id="chg"></span></div>
+      <canvas id="ch" aria-label="Price chart"></canvas>
+      <div class="ticket">
+        <label>Quantity<input id="qty" type="number" min="0" step="any" value="10"></label>
+        <button class="buy" id="buy">Buy</button><button class="sell" id="sellb">Sell</button>
+        <span class="est" id="est"></span>
+      </div>
+      <div class="note" id="toast" role="status">Market orders fill instantly at the simulated price.</div>
+    </section>
+    <section class="card"><h2>Positions</h2><div id="pos"></div></section>
+  </div>
+  <section class="card chat">
+    <h2>Ask the assistant</h2>
+    <div id="log"><div class="m a">Hi! I can explain orders, risk and position sizing, or review your paper portfolio. What would you like to know?</div></div>
+    <div class="chips">
+      <button>Review my portfolio</button><button>What is position sizing?</button><button>Market vs limit order?</button>
+    </div>
+    <form class="send" id="f"><input id="msg" placeholder="Ask about trading…" autocomplete="off"><button>Send</button></form>
+    <div class="note">Simulated prices. Educational only, not financial advice.</div>
+  </section>
+</main>
+<script>
+const START=100000, N=140;
+const A={AAPL:["Apple",190,.0012],MSFT:["Microsoft",410,.001],NVDA:["NVIDIA",880,.002],TSLA:["Tesla",175,.0025],AMZN:["Amazon",180,.0014],SPY:["S&P 500 ETF",520,.0007],BTC:["Bitcoin",64000,.0028],ETH:["Ethereum",3200,.0032]};
+let sel="AAPL", S;
+const $=id=>document.getElementById(id);
+const money=v=>v.toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:2});
+const sign=v=>(v>=0?"+":"")+v.toFixed(2);
+function fresh(){const h={};for(const k in A){let p=A[k][1];h[k]=[];for(let i=0;i<N;i++){p*=1+(Math.random()-.5)*A[k][2]*2;h[k].push(p)}}return {cash:START,pos:{},h}}
+try{S=JSON.parse(localStorage.getItem("tradedesk")||"null")}catch(e){}
+if(!S||!S.h)S=fresh();
+const save=()=>{try{localStorage.setItem("tradedesk",JSON.stringify(S))}catch(e){}};
+const last=k=>S.h[k][S.h[k].length-1];
+function equity(){let v=S.cash;for(const k in S.pos)v+=S.pos[k].q*last(k);return v}
+function render(){
+  const e=equity();$("eq").textContent=money(e);$("cash").textContent=money(S.cash);
+  const pl=e-START;$("pl").textContent=sign(pl)+" ("+(pl/START*100).toFixed(2)+"%)";
+  $("wl").innerHTML=Object.keys(A).map(k=>{const h=S.h[k],c=(h[h.length-1]/h[0]-1)*100;
+    return `<div class="row ${k==sel?"on":""}" tabindex="0" data-k="${k}"><span class="n"><b>${k}</b><small>${A[k][0]}</small></span><span class="p">${last(k).toFixed(2)}<small class="${c>=0?"up":"down"}" style="display:block">${sign(c)}%</small></span></div>`}).join("");
+  const h=S.h[sel],c=h[h.length-1]-h[0];
+  $("sym").textContent=sel;$("px").textContent=money(last(sel));
+  $("chg").innerHTML=`<span class="${c>=0?"up":"down"}">${sign(c)} over session</span>`;
+  const q=parseFloat($("qty").value)||0;$("est").textContent="Est. "+money(q*last(sel));
+  const ks=Object.keys(S.pos);
+  $("pos").innerHTML=ks.length?`<table><tr><th>Symbol</th><th>Qty</th><th>Avg cost</th><th>Value</th><th>P&amp;L</th></tr>`+ks.map(k=>{const p=S.pos[k],v=p.q*last(k),g=v-p.q*p.avg;
+    return `<tr><td><b>${k}</b></td><td>${+p.q.toFixed(4)}</td><td>${p.avg.toFixed(2)}</td><td>${money(v)}</td><td class="${g>=0?"up":"down"}">${sign(g)}</td></tr>`}).join("")+"</table>":`<div class="empty">No positions yet. Pick a symbol and place a buy order.</div>`;
+  draw();
+}
+function draw(){
+  const cv=$("ch"),d=devicePixelRatio||1,w=cv.clientWidth,hh=cv.clientHeight;cv.width=w*d;cv.height=hh*d;
+  const x=cv.getContext("2d");x.scale(d,d);const h=S.h[sel],mn=Math.min(...h),mx=Math.max(...h),pad=12;
+  const st=getComputedStyle(document.documentElement),col=h[h.length-1]>=h[0]?st.getPropertyValue("--up"):st.getPropertyValue("--down");
+  const X=i=>pad+i*(w-pad*2)/(h.length-1),Y=v=>hh-pad-(v-mn)/(mx-mn||1)*(hh-pad*2);
+  x.beginPath();h.forEach((v,i)=>i?x.lineTo(X(i),Y(v)):x.moveTo(X(i),Y(v)));x.strokeStyle=col;x.lineWidth=2;x.stroke();
+  x.lineTo(X(h.length-1),hh);x.lineTo(X(0),hh);x.closePath();x.globalAlpha=.1;x.fillStyle=col;x.fill();
+}
+function trade(side){
+  const q=parseFloat($("qty").value);if(!(q>0))return toast("Enter a quantity above zero.");
+  const p=last(sel),cost=q*p,pos=S.pos[sel];
+  if(side=="buy"){if(cost>S.cash)return toast("Not enough cash. You need "+money(cost)+" but have "+money(S.cash)+".");
+    S.cash-=cost;if(pos){pos.avg=(pos.avg*pos.q+cost)/(pos.q+q);pos.q+=q}else S.pos[sel]={q,avg:p};toast(`Bought ${q} ${sel} at ${money(p)}.`)}
+  else{if(!pos||q>pos.q+1e-9)return toast("You only hold "+(pos?+pos.q.toFixed(4):0)+" "+sel+". Short selling isn’t supported.");
+    S.cash+=cost;pos.q-=q;if(pos.q<1e-9)delete S.pos[sel];toast(`Sold ${q} ${sel} at ${money(p)}.`)}
+  save();render();
+}
+const toast=t=>{$("toast").textContent=t};
+$("buy").onclick=()=>trade("buy");$("sellb").onclick=()=>trade("sell");
+$("qty").oninput=render;$("reset").onclick=()=>{if(confirm("Reset to $100,000 and clear all positions?")){S=fresh();save();render()}};
+$("wl").onclick=e=>{const r=e.target.closest(".row");if(r){sel=r.dataset.k;render()}};
+$("wl").onkeydown=e=>{if(e.key=="Enter"){const r=e.target.closest(".row");if(r){sel=r.dataset.k;render()}}};
+addEventListener("resize",draw);
+setInterval(()=>{for(const k in A){const h=S.h[k];h.push(last(k)*(1+(Math.random()-.5)*A[k][2]*2));h.shift()}render()},1500);
+// Chat
+const hist=[];
+function ctx(){const e=equity();return `Cash ${money(S.cash)}, equity ${money(e)}, P&L ${sign(e-START)}.\nPositions: `+(Object.keys(S.pos).map(k=>`${k} ${S.pos[k].q.toFixed(4)} @ avg ${S.pos[k].avg.toFixed(2)} (now ${last(k).toFixed(2)})`).join("; ")||"none")+`.\nSelected symbol: ${sel} at ${last(sel).toFixed(2)}.`}
+function add(c,t){const d=document.createElement("div");d.className="m "+c;d.textContent=t;$("log").appendChild(d);$("log").scrollTop=1e9;return d}
+async function ask(t){
+  add("u",t);hist.push({role:"user",content:t});const w=add("a","Thinking…");
+  try{const r=await fetch("/api/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({messages:hist,context:ctx()})});
+    const j=await r.json();if(!r.ok)throw new Error(j.error||"Request failed");
+    w.textContent=j.reply;hist.push({role:"assistant",content:j.reply})}
+  catch(e){w.textContent="The assistant is unavailable: "+e.message;hist.pop()}
+}
+$("f").onsubmit=e=>{e.preventDefault();const t=$("msg").value.trim();if(t){$("msg").value="";ask(t)}};
+document.querySelector(".chips").onclick=e=>{if(e.target.tagName=="BUTTON")ask(e.target.textContent)};
+render();
+</script>
+</body>
+</html>
